@@ -230,8 +230,8 @@ export function Footer() {
             <p className="mb-8 text-[0.7rem] uppercase tracking-[0.4em] text-[#D4AF78]/60">
               VIP Service
             </p>
-            <div className="ft-serif text-[clamp(2.5rem,8vw,7rem)] font-light tracking-tight text-[#F5F3EE]">
-              <Wordmark />
+            <div className="flex w-full items-center justify-center text-[#F5F3EE]">
+              <Wordmark className="ft-logo" />
             </div>
             <p className="ft-label mt-8 flex items-center justify-center gap-3 text-[#F5F3EE]/45">
               <Diamond />  Affordable Prices <Diamond /> 

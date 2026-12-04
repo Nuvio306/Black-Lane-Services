@@ -28,11 +28,11 @@ const jetbrains = JetBrains_Mono({
 
 export const metadata: Metadata = {
   // PLACEHOLDER domain
-  metadataBase: new URL("https://blacklaneservices.example"),
+  metadataBase: new URL("https://blacklaneservices.com"),
   title: "Black Lane Services | VIP Service",
   description:
-    "Chauffeured stretch, SUV and Sprinter limousines across New York City for weddings, proms, nights out and airport arrivals.",
-  openGraph: {
+      "Premium Chauffeured SUV Service Across the Tri-State Area. Luxury, comfort, and reliability for weddings, proms, special occasions, nights out, and airport transfers. Arrive in style, every time.",
+      openGraph: {
     title: "Black Lane Services",
     description: "Chauffeured limousines across New York City.",
     images: ["/images/hero.jpg"],

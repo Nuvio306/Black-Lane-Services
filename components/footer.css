@@ -143,13 +143,3 @@ html {
     transition: none !important;
   }
 }
-
-/* ── Footer logo sizing ───────────────────────────────────────── */
-.footer-vip .ft-logo,
-.footer-vip .ft-logo img {
-  height: clamp(3.5rem, 10vw, 7.5rem);
-  width: auto;
-  max-width: min(90vw, 42rem);
-  object-fit: contain;
-  margin-inline: auto;
-}

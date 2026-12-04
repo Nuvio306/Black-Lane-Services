@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   motion,
-  useMotionTemplate,
   useMotionValue,
   useReducedMotion,
   useScroll,
@@ -19,13 +18,14 @@ import "./reserve.css"; // App Router: import here. Pages Router: move this impo
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-type Field = "date" | "time" | "pickup" | "dropoff" | "name" | "phone" | "email";
+type Field = "date" | "time" | "pickup" | "dropoff" | "name" | "phone" | "email" | "consent";
 type Errors = Partial<Record<Field, string>>;
-type Step = 1 | 2;
+type Step = 1 | 2 | 3;
 
 const STEP_FIELDS: Record<Step, Field[]> = {
   1: ["date", "time", "pickup", "dropoff"],
   2: ["name", "phone", "email"],
+  3: ["consent"],
 };
 
 const today = () => {
@@ -35,6 +35,7 @@ const today = () => {
 
 function validate(fd: FormData, fields: Field[]): Errors {
   const get = (k: string) => String(fd.get(k) ?? "").trim();
+
   const checks: Record<Field, () => string | null> = {
     date: () => (get("date") ? null : "Please select a date for your journey."),
     time: () => (get("time") ? null : "Please specify a pickup time."),
@@ -45,8 +46,14 @@ function validate(fd: FormData, fields: Field[]): Errors {
       get("phone").replace(/\D/g, "").length >= 10
         ? null
         : "Please provide a valid mobile number.",
-    email: () => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(get("email")) ? null : "Please provide a valid email address."),
+    email: () =>
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(get("email"))
+        ? null
+        : "Please provide a valid email address.",
+    consent: () =>
+      get("consent") ? null : "Please accept the terms to continue.",
   };
+
   const e: Errors = {};
   for (const f of fields) {
     const msg = checks[f]();
@@ -55,22 +62,50 @@ function validate(fd: FormData, fields: Field[]): Errors {
   return e;
 }
 
-function sendRequest(data: Record<string, string>) {
+async function sendRequest(data: Record<string, string>) {
   const vehicle = fleet.find((v) => v.id === data.vehicle)?.name ?? data.vehicle;
-  const lines = [
-    `Name: ${data.name}`,
-    `Phone: ${data.phone}`,
-    `Email: ${data.email}`,
-    `Vehicle: ${vehicle}`,
-    `Guests: ${data.passengers}`,
-    `Date: ${data.date}`,
-    `Time: ${data.time}`,
-    `Pickup: ${data.pickup}`,
-    `Drop-off: ${data.dropoff}`,
-    data.notes ? `Notes: ${data.notes}` : "",
-  ].filter(Boolean);
-  const subject = `Bespoke Reservation: ${vehicle}, ${data.date}`;
-  window.location.href = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n\n"))}`;
+
+  const payload = {
+    name: data.name,
+    phone: data.phone,
+    email: data.email,
+    vehicle,
+    passengers: data.passengers,
+    date: data.date,
+    time: data.time,
+    pickup: data.pickup,
+    dropoff: data.dropoff,
+    notes: data.notes || "None",
+    _subject: `New VIP Reservation - ${vehicle}`,
+    _template: "table",
+    _captcha: "false", // only if you accept the spam risk
+  };
+
+  const response = await fetch(
+    "https://formsubmit.co/ajax/96e227badb8aa014454dc326b1de92ff",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+
+  const text = await response.text();
+  let result: any = null;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    /* non-JSON response (e.g. FormSubmit activation page) */
+  }
+
+  if (!response.ok || !result || result.success === "false" || result.success === false) {
+    throw new Error(result?.message || `Submission failed (HTTP ${response.status})`);
+  }
+
+  return result;
 }
 
 function formatTrip(fd: FormData) {
@@ -94,6 +129,10 @@ function formatTrip(fd: FormData) {
     guests: String(fd.get("passengers") ?? ""),
     when,
     route: `${String(fd.get("pickup") ?? "")} to ${String(fd.get("dropoff") ?? "")}`,
+    name: String(fd.get("name") ?? ""),
+    phone: String(fd.get("phone") ?? ""),
+    email: String(fd.get("email") ?? ""),
+    notes: String(fd.get("notes") ?? ""),
   };
 }
 
@@ -229,6 +268,7 @@ export function Reserve() {
 
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [minDate, setMinDate] = useState<string | undefined>(undefined);
   const [trip, setTrip] = useState<ReturnType<typeof formatTrip> | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -244,14 +284,6 @@ export function Reserve() {
     offset: ["start end", "end start"],
   });
   const yImage = useTransform(scrollYProgress, [0, 1], [reduce ? "0%" : "-3%", reduce ? "0%" : "3%"]);
-  const yGhost = useTransform(scrollYProgress, [0, 1], [reduce ? "0%" : "5%", reduce ? "0%" : "-7%"]);
-
-  /* Cursor atmosphere — motion values, zero re-renders per move */
-  const mx = useMotionValue(50);
-  const my = useMotionValue(50);
-  const smx = useSpring(mx, { stiffness: 60, damping: 20 });
-  const smy = useSpring(my, { stiffness: 60, damping: 20 });
-  const spotlight = useMotionTemplate`radial-gradient(680px circle at ${smx}% ${smy}%, rgba(212,175,120,0.08), transparent 60%)`;
 
   const draw = (delay: number, axis: "scaleX" | "scaleY") => ({
     initial: reduce ? (false as const) : { [axis]: 0 },
@@ -272,11 +304,12 @@ export function Reserve() {
     const onPick = (e: Event) => pickVehicle((e as CustomEvent<VehicleId>).detail);
     window.addEventListener(VEHICLE_EVENT, onPick);
     return () => window.removeEventListener(VEHICLE_EVENT, onPick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!moved.current) return;
-    const first = step === 1 ? "vehicle" : "name";
+    const first = step === 1 ? "vehicle" : step === 2 ? "name" : "consent";
     formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
   }, [step]);
 
@@ -300,22 +333,58 @@ export function Reserve() {
   const backToTrip = () => {
     moved.current = true;
     setErrors({});
+    setSubmitError(null);
     setStep(1);
   };
 
-  const onSubmit = (ev: React.FormEvent<HTMLFormElement>) => {
+  const backToDetails = () => {
+    moved.current = true;
+    setErrors({});
+    setSubmitError(null);
+    setStep(2);
+  };
+
+  const onSubmit = async (ev: React.FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+
     if (step === 1) {
       goToDetails();
       return;
     }
+
+    if (step === 2) {
+      const fd = new FormData(ev.currentTarget);
+      const e = validate(fd, STEP_FIELDS[2]);
+      setErrors(e);
+      if (focusFirstError(e)) return;
+      setTrip(formatTrip(fd));
+      setSubmitError(null);
+      moved.current = true;
+      setStep(3);
+      return;
+    }
+
+    // step === 3 — real submission
+    setSubmitError(null);
     const fd = new FormData(ev.currentTarget);
-    const e = validate(fd, STEP_FIELDS[2]);
+    const e = validate(fd, STEP_FIELDS[3]);
     setErrors(e);
     if (focusFirstError(e)) return;
+
     setStatus("sending");
-    sendRequest(Object.fromEntries(Array.from(fd.entries()).map(([k, v]) => [k, String(v)])));
-    setTimeout(() => setStatus("sent"), 800);
+    try {
+      await sendRequest(
+        Object.fromEntries(Array.from(fd.entries()).map(([k, v]) => [k, String(v)]))
+      );
+      setTrip(formatTrip(fd));
+      setStatus("sent");
+    } catch (error) {
+      console.error("Reservation submission error:", error);
+      setStatus("idle");
+      setSubmitError(
+        "We couldn't submit your reservation. Please try again or call dispatch."
+      );
+    }
   };
 
   return (
@@ -324,16 +393,6 @@ export function Reserve() {
       id="reserve"
       aria-labelledby="reserve-title"
       className="reserve-vip relative isolate scroll-mt-20 overflow-hidden border-t border-[#D4AF78]/20"
-      onMouseMove={(e) => {
-        if (reduce) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        mx.set(((e.clientX - r.left) / r.width) * 100);
-        my.set(((e.clientY - r.top) / r.height) * 100);
-      }}
-      onMouseLeave={() => {
-        mx.set(50);
-        my.set(50);
-      }}
     >
       {/* ── ATMOSPHERE: the hearth, at the end of the evening ───── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
@@ -367,7 +426,6 @@ export function Reserve() {
           }}
         />
         <div aria-hidden="true" className="rs-bandglow absolute inset-0 z-[2] mix-blend-screen" />
-
 
         {/* Gold frame — drawn line by line on arrival */}
         <div
@@ -410,18 +468,17 @@ export function Reserve() {
               <span className="text-[0.72rem] uppercase tracking-[0.34em] text-[#D4AF78]">Book Your Ride</span>
             </div>
             <h2 id="reserve-title" className="t-display t-display-xl max-w-[48rem] text-[#F5F3EE]">
-                Your VIP experience <br className="hidden sm:block" /><em className="rs-gold-text italic">awaits.</em>
+              Your VIP experience <br className="hidden sm:block" /><em className="rs-gold-text italic">awaits.</em>
             </h2>
           </div>
           <p className="max-w-[20rem] border-l border-[#D4AF78]/25 pl-6 text-[0.95rem] leading-[1.8] text-[#F5F3EE]/70">
-              Let's get you there in style.
+            Let's get you there in style.
           </p>
         </div>
       </div>
 
       <div className="wrap section relative z-10 !pt-20">
         <div className="grid gap-16 lg:grid-cols-12 lg:gap-20">
-
           {/* ── LEFT: the concierge, at your elbow ──────────────── */}
           <div className="lg:col-span-4 lg:sticky lg:top-32 lg:self-start">
             <p className="text-[1.125rem] font-light leading-relaxed text-[#F5F3EE]/80">
@@ -458,7 +515,7 @@ export function Reserve() {
             </div>
           </div>
 
-          {/* ── RIGHT: the reservation, in two movements ────────── */}
+          {/* ── RIGHT: the reservation, in three movements ───────── */}
           <div className="lg:col-span-7 lg:col-start-6">
             {status === "sent" && (
               <div role="status" className="rs-sent relative border-t border-[#D4AF78]/30 pt-16 text-center">
@@ -474,11 +531,23 @@ export function Reserve() {
                   </p>
                 )}
                 <p className="mx-auto mt-4 max-w-[34rem] leading-relaxed text-[#F5F3EE]/70">
-                  Your email application should have opened with your reservation details pre-filled.
-                  Simply press send, and our dispatch team will confirm your itinerary shortly.
+                  Your reservation request has been successfully submitted.
+                  Our dispatch team will review your details and confirm your itinerary by email shortly.
                 </p>
                 <Magnetic disabled={!!reduce}>
-                  <button type="button" className="btn btn-quiet mx-auto mt-10" onClick={() => setStatus("idle")}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet mx-auto mt-10"
+                    onClick={() => {
+                      setStatus("idle");
+                      setStep(1);
+                      setTrip(null);
+                      setErrors({});
+                      setSubmitError(null);
+                      moved.current = false;
+                      formRef.current?.reset();
+                    }}
+                  >
                     Arrange another journey
                   </button>
                 </Magnetic>
@@ -487,10 +556,11 @@ export function Reserve() {
 
             <div hidden={status === "sent"}>
               {/* Progress rail */}
-              <ol className="mb-16 grid grid-cols-2 gap-8" aria-label="Booking progress">
+              <ol className="mb-16 grid grid-cols-3 gap-8" aria-label="Booking progress">
                 {[
                   { n: 1, label: "The Journey" },
                   { n: 2, label: "Your Details" },
+                  { n: 3, label: "Confirm" },
                 ].map((s) => (
                   <li key={s.n} aria-current={step === s.n ? "step" : undefined} className="relative">
                     <span aria-hidden="true" className="relative block h-px w-full bg-[#D4AF78]/20">
@@ -518,7 +588,6 @@ export function Reserve() {
               </ol>
 
               <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-12">
-
                 {/* STEP 1: The Journey */}
                 <fieldset hidden={step !== 1} data-active={step === 1} className="rs-step space-y-12">
                   <legend className="sr-only">The Journey</legend>
@@ -633,6 +702,7 @@ export function Reserve() {
                       <LuxuryInput label="Destination" name="dropoff" placeholder="e.g., Cipriani Wall Street" error={errors.dropoff} />
                     </div>
                   </div>
+
                   <div className="flex flex-wrap items-center gap-6 pt-4">
                     <button type="submit" className="btn btn-primary group">
                       Continue to details
@@ -691,8 +761,8 @@ export function Reserve() {
                       <div className="sm:col-span-2">
                         <div className="rs-field group relative">
                           <label htmlFor="notes" className="rs-label mb-3 block text-[#D4AF78]/70">
-                              Additional Requests (Optional)                          ]
-                            </label>
+                            Additional Requests (Optional)
+                          </label>
                           <textarea
                             id="notes"
                             name="notes"
@@ -717,8 +787,124 @@ export function Reserve() {
                       Back
                     </button>
                     <Magnetic disabled={!!reduce}>
+                      <button
+                        type="submit"
+                        disabled={status === "sending"}
+                        className="btn btn-primary group"
+                      >
+                        Review &amp; confirm
+                        <ArrowRight size={16} className="transition-transform duration-500 group-hover:translate-x-1" aria-hidden="true" />
+                      </button>
+                    </Magnetic>
+                  </div>
+                </fieldset>
+
+                {/* STEP 3: Confirm */}
+                <fieldset hidden={step !== 3} data-active={step === 3} className="rs-step space-y-12">
+                  <legend className="sr-only">Confirm your reservation</legend>
+
+                  {trip && (
+                    <div className="relative border border-[#D4AF78]/20 bg-[#0B0A08]/80 p-8 sm:p-10">
+                      <span aria-hidden="true" className="absolute left-0 top-0 h-6 w-6 border-l border-t border-[#D4AF78]/60" />
+                      <span aria-hidden="true" className="absolute bottom-0 right-0 h-6 w-6 border-b border-r border-[#D4AF78]/60" />
+                      <span aria-hidden="true" className="absolute -right-[3px] -top-[3px] h-[7px] w-[7px] rotate-45 border border-[#D4AF78] bg-[#0c0a06]" />
+
+                      <div className="flex flex-wrap items-start justify-between gap-6">
+                        <p className="rs-label text-[#D4AF78]/80">Final Itinerary</p>
+                        <button
+                          type="button"
+                          onClick={backToDetails}
+                          className="rs-label group/edit inline-flex items-center gap-2 text-[#D4AF78] transition-colors duration-300 hover:text-[#E4C491]"
+                        >
+                          <ArrowLeft size={14} className="transition-transform duration-500 group-hover/edit:-translate-x-1" aria-hidden="true" />
+                          Edit details
+                        </button>
+                      </div>
+
+                      <dl className="mt-8 space-y-4 text-[0.9375rem]">
+                        <div className="flex justify-between gap-6 border-b border-[#D4AF78]/10 pb-4">
+                          <dt className="text-[#F5F3EE]/50">Vehicle</dt>
+                          <dd className="text-right text-[#F5F3EE]">{trip.vehicle}</dd>
+                        </div>
+                        <div className="flex justify-between gap-6 border-b border-[#D4AF78]/10 pb-4">
+                          <dt className="text-[#F5F3EE]/50">Guests</dt>
+                          <dd className="text-right text-[#F5F3EE]">{trip.guests}</dd>
+                        </div>
+                        <div className="flex justify-between gap-6 border-b border-[#D4AF78]/10 pb-4">
+                          <dt className="text-[#F5F3EE]/50">When</dt>
+                          <dd className="text-right text-[#F5F3EE]">{trip.when}</dd>
+                        </div>
+                        <div className="flex justify-between gap-6 border-b border-[#D4AF78]/10 pb-4">
+                          <dt className="text-[#F5F3EE]/50">Route</dt>
+                          <dd className="text-right text-[#F5F3EE]">{trip.route}</dd>
+                        </div>
+                        {trip.name && (
+                          <div className="flex justify-between gap-6 border-b border-[#D4AF78]/10 pb-4">
+                            <dt className="text-[#F5F3EE]/50">Name</dt>
+                            <dd className="text-right text-[#F5F3EE]">{trip.name}</dd>
+                          </div>
+                        )}
+                        {trip.phone && (
+                          <div className="flex justify-between gap-6 border-b border-[#D4AF78]/10 pb-4">
+                            <dt className="text-[#F5F3EE]/50">Phone</dt>
+                            <dd className="text-right text-[#F5F3EE]">{trip.phone}</dd>
+                          </div>
+                        )}
+                        {trip.email && (
+                          <div className="flex justify-between gap-6">
+                            <dt className="text-[#F5F3EE]/50">Email</dt>
+                            <dd className="break-all text-right text-[#F5F3EE]">{trip.email}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <p role="alert" className="rs-err flex items-start gap-2 text-[0.875rem] text-[#D98A7A]">
+                      <WarningCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      {submitError}
+                    </p>
+                  )}
+
+                  <div className="rs-field">
+                    <label className="flex items-start gap-3 text-[0.9rem] leading-relaxed text-[#F5F3EE]/70">
+                      <input
+                        type="checkbox"
+                        name="consent"
+                        required
+                        aria-invalid={errors.consent ? true : undefined}
+                        aria-describedby={errors.consent ? "consent-error" : undefined}
+                        className="mt-1 h-4 w-4 shrink-0 accent-[#D4AF78]"
+                      />
+                      <span>
+                        I agree to be contacted by our dispatch team and to the{" "}
+                        <a href="/terms" className="text-[#D4AF78] underline-offset-4 hover:underline">
+                          terms of service
+                        </a>
+                        .
+                      </span>
+                    </label>
+                    {errors.consent && (
+                      <p id="consent-error" role="alert" className="rs-err mt-3 flex items-start gap-2 text-[0.8125rem] text-[#D98A7A]">
+                        <WarningCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                        {errors.consent}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-6 pt-4">
+                    <button
+                      type="button"
+                      onClick={backToDetails}
+                      className="btn btn-quiet group inline-flex items-center gap-2"
+                    >
+                      <ArrowLeft size={16} className="transition-transform duration-500 group-hover:-translate-x-1" aria-hidden="true" />
+                      Back
+                    </button>
+                    <Magnetic disabled={!!reduce}>
                       <button type="submit" disabled={status === "sending"} className="btn btn-primary group">
-                        {status === "sending" ? "Preparing request..." : "Send reservation request"}
+                        {status === "sending" ? "Sending request..." : "Confirm reservation"}
                       </button>
                     </Magnetic>
                   </div>

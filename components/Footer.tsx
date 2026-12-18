@@ -11,11 +11,11 @@ import {
   useSpring,
   useTransform,
 } from "motion/react";
-import { ArrowUp } from "@phosphor-icons/react";
+import { ArrowUp, FacebookLogo, InstagramLogo } from "@phosphor-icons/react";
 import { nav, site } from "@/lib/site";
 import { Wordmark } from "./Wordmark";
 import { Reveal } from "./Reveal";
-import "./footer.css"; // App Router: import here. Pages Router: move this import to _app.tsx.
+import "./footer.css";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -45,7 +45,6 @@ export function Footer() {
   const reduce = useReducedMotion();
   const time = useNyTime();
 
-  /* Scroll depth — the seal settles, the founding year rises */
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ["start end", "end end"],
@@ -61,7 +60,6 @@ export function Footer() {
     reduce ? ["0%", "0%"] : ["3%", "-3%"]
   );
 
-  /* Cursor atmosphere — motion values, zero re-renders per move */
   const mx = useMotionValue(50);
   const my = useMotionValue(50);
   const smx = useSpring(mx, { stiffness: 60, damping: 20 });
@@ -169,6 +167,28 @@ export function Footer() {
                 <span aria-hidden="true" className="ft-pulse h-1.5 w-1.5 rounded-full bg-[#8FBF8A]" />
                 On duty
               </li>
+
+              {/* Social */}
+              <li className="mt-6 flex items-center gap-3">
+                <a
+                  href={"https://www.instagram.com/blacklaneservicesllc?jplx=MWdybTczc2ZlMjM4MA%3D%3D&utm_source=qr"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow us on Instagram"
+                  className="group inline-flex h-11 w-11 items-center justify-center border border-[#D4AF78]/25 text-[#D4AF78]/70 transition-all duration-500 hover:border-[#D4AF78] hover:bg-[#D4AF78]/10 hover:text-[#D4AF78]"
+                >
+                  <InstagramLogo size={18} aria-hidden="true" />
+                </a>
+                <a
+                  href={"https://www.facebook.com/share/1A82amRYLA/?mibextid=wwXIfr"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow us on Facebook"
+                  className="group inline-flex h-11 w-11 items-center justify-center border border-[#D4AF78]/25 text-[#D4AF78]/70 transition-all duration-500 hover:border-[#D4AF78] hover:bg-[#D4AF78]/10 hover:text-[#D4AF78]"
+                >
+                  <FacebookLogo size={18} aria-hidden="true" />
+                </a>
+              </li>
             </ul>
           </Reveal>
 
@@ -234,7 +254,7 @@ export function Footer() {
               <Wordmark className="ft-logo" />
             </div>
             <p className="ft-label mt-8 flex items-center justify-center gap-3 text-[#F5F3EE]/45">
-              <Diamond />  Affordable Prices <Diamond /> 
+              <Diamond />  Affordable Prices <Diamond />
             </p>
           </motion.div>
         </Reveal>

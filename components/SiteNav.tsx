@@ -7,10 +7,10 @@ import {
   motion,
   useReducedMotion,
 } from "motion/react";
-import { List, X } from "@phosphor-icons/react";
+import { FacebookLogo, InstagramLogo, List, X } from "@phosphor-icons/react";
 import { Wordmark } from "./Wordmark";
 import { nav, site } from "@/lib/site";
-import "./sitenav.css"; // App Router: import here. Pages Router: move this import to _app.tsx.
+import "./sitenav.css";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -324,9 +324,9 @@ export function SiteNav() {
                   </div>
                 </motion.div>
 
-                {/* Status + closing note */}
+                {/* Status + social */}
                 <motion.div
-                  className="flex flex-col gap-3 border-t border-[#D4AF78]/10 pt-5 sm:flex-row sm:items-center sm:justify-between sm:pt-6"
+                  className="flex flex-col gap-4 border-t border-[#D4AF78]/10 pt-5 sm:flex-row sm:items-center sm:justify-between sm:pt-6"
                   initial={reduce ? false : { opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.8, delay: 0.62, ease }}
@@ -334,6 +334,27 @@ export function SiteNav() {
                   <p className="sn-label flex items-center gap-3 text-[#F5F3EE]/55">
                     By Appointment Only
                   </p>
+
+                  <div className="flex items-center gap-3">
+                    <a
+                      href="https://www.instagram.com/blacklaneservicesllc?jplx=MWdybTczc2ZlMjM4MA%3D%3D&utm_source=qr"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Follow us on Instagram"
+                      className="inline-flex h-11 w-11 touch-manipulation items-center justify-center border border-[#D4AF78]/25 text-[#D4AF78]/70 transition-all duration-500 hover:border-[#D4AF78] hover:bg-[#D4AF78]/10 hover:text-[#D4AF78]"
+                    >
+                      <InstagramLogo size={18} aria-hidden="true" />
+                    </a>
+                    <a
+                      href="https://www.facebook.com/share/1A82amRYLA/?mibextid=wwXIfr"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Follow us on Facebook"
+                      className="inline-flex h-11 w-11 touch-manipulation items-center justify-center border border-[#D4AF78]/25 text-[#D4AF78]/70 transition-all duration-500 hover:border-[#D4AF78] hover:bg-[#D4AF78]/10 hover:text-[#D4AF78]"
+                    >
+                      <FacebookLogo size={18} aria-hidden="true" />
+                    </a>
+                  </div>
                 </motion.div>
               </div>
             </nav>
